@@ -13,7 +13,8 @@
     "start": "node --env-file=.env src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "service:install": "sh scripts/install-service.sh"
   },
   "prettier": {
     "semi": false,

@@ -22,6 +22,8 @@ pnpm start
 
 It needs Node 24.19 or newer, which runs the TypeScript as it is. It listens on `127.0.0.1:4330`.
 
+To keep it running on Linux, `pnpm service:install` makes it a systemd user service: started now, restarted if it crashes, and started at login, or at boot with lingering on (`loginctl enable-linger`). Its logs are in `journalctl --user -u lipservice`. Run it again after moving the checkout or changing Node.
+
 ## Providers
 
 xAI is the only one. Each is a `Provider` in `src/providers/`, named in `src/main.ts`; nothing else knows which are in use. xAI is called with `fetch` because its speech can then be passed on as it arrives.
