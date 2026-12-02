@@ -14,6 +14,8 @@ export type TranscriptionRequest = {
   audio: File
   /** A bare language tag, such as `en`. */
   language: string
+  /** What the recording is about, for providers that take context. */
+  prompt?: string
   /** Names and jargon the provider should favour. */
   keyterms: string[]
 }

@@ -28,10 +28,10 @@ function setup(provider: Partial<Provider> = {}) {
   return { app, fake, log }
 }
 
-const recording = (fields: Record<string, string> = {}) => {
+const recording = (fields: [name: string, value: string][] = []) => {
   const body = new FormData()
   body.set('file', new File(['audio'], 'a.webm', { type: 'audio/webm' }))
-  for (const [name, value] of Object.entries(fields)) {
+  for (const [name, value] of fields) {
     body.append(name, value)
   }
   return { method: 'POST', headers: auth, body }
@@ -60,11 +60,20 @@ test('transcribes, logging how much and never what', async () => {
   const { app, fake, log } = setup()
   const response = await app.request(
     '/v1/audio/transcriptions',
-    recording({ model: 'default', keyterm: 'Familiar' }),
+    recording([
+      ['model', 'default'],
+      ['prompt', 'Planting garlic'],
+      ['keyterms', 'Familiar'],
+      ['keyterms[]', 'Bramble'],
+    ]),
   )
   expect(await response.json()).toEqual({ text: 'Hello' })
   expect(fake.transcribe).toHaveBeenCalledWith(
-    expect.objectContaining({ language: 'en', keyterms: ['Familiar'] }),
+    expect.objectContaining({
+      language: 'en',
+      prompt: 'Planting garlic',
+      keyterms: ['Familiar', 'Bramble'],
+    }),
     expect.any(AbortSignal),
   )
   expect(log).toHaveBeenCalledWith(

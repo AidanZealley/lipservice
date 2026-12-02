@@ -40,6 +40,7 @@ export function xai(key: string, fetch = globalThis.fetch): Provider {
   }
 
   return {
+    // xAI takes no context, so a prompt goes unused; keyterms do its job.
     async transcribe({ audio, language, keyterms }, signal) {
       const body = new FormData()
       body.set('format', 'true')

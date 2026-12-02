@@ -27,7 +27,8 @@ const TranscriptionFields = z.object({
   file: z.instanceof(File).refine(({ size }) => size > 0, 'is empty'),
   model: z.string().optional(),
   language,
-  keyterm: z.array(z.string().min(1).max(50)).max(100),
+  prompt: z.string().max(2_000).optional(),
+  keyterms: z.array(z.string().trim().min(1).max(100)).max(100),
 })
 
 const SpeechFields = z.object({
@@ -130,16 +131,18 @@ export function createApp({
       const form = await c.req.formData().catch(() => {
         throw new InvalidRequest('body: send multipart form data')
       })
-      const { file, model, language, keyterm } = parsed(TranscriptionFields, {
+      const { file, model, ...request } = parsed(TranscriptionFields, {
         file: form.get('file'),
         model: form.get('model') ?? undefined,
         language: form.get('language') ?? undefined,
-        keyterm: form.getAll('keyterm'),
+        prompt: form.get('prompt') ?? undefined,
+        // OpenRouter's spelling, either way: a part per term.
+        keyterms: [...form.getAll('keyterms'), ...form.getAll('keyterms[]')],
       })
       const { name, provider } = choose(model)
       c.set('work', { provider: name, bytes: file.size })
       const { text, duration } = await provider.transcribe(
-        { audio: file, language, keyterms: keyterm },
+        { audio: file, ...request },
         signalOf(c),
       )
       c.set('work', { ...c.get('work'), seconds: duration })
