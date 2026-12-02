@@ -25,3 +25,7 @@ It needs Node 24.19 or newer, which runs the TypeScript as it is. It listens on 
 ## Providers
 
 xAI is the only one. Each is a `Provider` in `src/providers/`, named in `src/main.ts`; nothing else knows which are in use. xAI is called with `fetch` because its speech can then be passed on as it arrives.
+
+## License
+
+MIT
