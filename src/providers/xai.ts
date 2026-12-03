@@ -1,8 +1,33 @@
 import { z } from 'zod'
-import { ProviderError, type Provider, type SpeechRequest } from './provider.ts'
+import {
+  ProviderError,
+  type Provider,
+  type SpeechRequest,
+  type Voice,
+} from './provider.ts'
 
 const BASE = 'https://api.x.ai/v1'
 const DEFAULT_VOICE = 'eve'
+
+/** What xAI says every voice speaks. */
+const LANGUAGES =
+  'en ar-EG ar-SA ar-AE bn zh fr de hi id it ja ko pt-BR pt-PT ru es-MX es-ES tr vi'.split(
+    ' ',
+  )
+
+/**
+ * xAI's voices, as `GET /v1/tts/voices` gave them in December 2026. Fixed
+ * here rather than asked for, which would put a round trip to xAI before
+ * every voiced request; its list rarely changes.
+ */
+const VOICES: Voice[] =
+  'altair ara atlas aurora carina castor celeste cosmo eve helios helix iris kepler leo liora lumen luna lux naksh orion perseus rex rigel sal sirius ursa zagan zenith'
+    .split(' ')
+    .map((id) => ({
+      id,
+      name: id[0]!.toUpperCase() + id.slice(1),
+      languages: LANGUAGES,
+    }))
 
 const Transcript = z.object({
   text: z.string(),
@@ -40,6 +65,8 @@ export function xai(key: string, fetch = globalThis.fetch): Provider {
   }
 
   return {
+    voices: async () => VOICES,
+
     // xAI takes no context, so a prompt goes unused; keyterms do its job.
     async transcribe({ audio, language, keyterms }, signal) {
       const body = new FormData()
@@ -76,7 +103,7 @@ export function xai(key: string, fetch = globalThis.fetch): Provider {
       if (!response.body) {
         throw new ProviderError('unavailable', 'xAI sent no audio.')
       }
-      return { audio: response.body, contentType: CONTENT_TYPES[format] }
+      return { audio: response.body, contentType: CONTENT_TYPES[format], voice }
     },
   }
 }

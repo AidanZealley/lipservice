@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { createApp } from './app.ts'
 import { ProviderError, type Provider } from './providers/provider.ts'
 import { xai } from './providers/xai.ts'
+import { createRouter } from './router.ts'
 
 const token = 'a'.repeat(32)
 const auth = { authorization: `Bearer ${token}` }
@@ -16,12 +17,13 @@ function setup(provider: Partial<Provider> = {}) {
     speak: vi.fn(async () => ({
       audio: stream('one', 'two'),
       contentType: 'audio/mpeg',
+      voice: 'eve',
     })),
+    voices: vi.fn(async () => [{ id: 'eve', name: 'Eve', languages: ['en'] }]),
     ...provider,
   }
   const app = createApp({
-    providers: { fake },
-    defaultProvider: 'fake',
+    router: createRouter({ fake }),
     tokens: { [token]: 'tester' },
     log,
   })
@@ -95,6 +97,7 @@ test('streams speech as the provider makes it', async () => {
         })(),
       ),
       contentType: 'audio/mpeg',
+      voice: 'eve',
     }),
   })
   const response = await app.request(
@@ -164,7 +167,7 @@ test.each([
     expect(((init!.body as FormData).get('file') as File).name).toBe(sent)
     return Response.json({ text: 'Hello' })
   })
-  await xai('key', fetch as typeof globalThis.fetch).transcribe(
+  await xai('key', fetch as typeof globalThis.fetch).transcribe!(
     {
       audio: new File(['audio'], name, { type }),
       language: 'en',
@@ -173,4 +176,21 @@ test.each([
     new AbortController().signal,
   )
   expect(fetch).toHaveBeenCalledOnce()
+})
+
+test('lists voices, and refuses one no provider has', async () => {
+  const { app, fake } = setup()
+  const voices = await app.request('/v1/audio/voices', { headers: auth })
+  expect(await voices.json()).toEqual([
+    { id: 'eve', name: 'Eve', languages: ['en'] },
+  ])
+  const response = await app.request(
+    '/v1/audio/speech',
+    speech({ input: 'Hi', voice: 'nobody' }),
+  )
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({
+    error: { message: 'voice: use eve' },
+  })
+  expect(fake.speak).not.toHaveBeenCalled()
 })

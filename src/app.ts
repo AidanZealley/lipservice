@@ -2,16 +2,11 @@ import { Hono, type Context } from 'hono'
 import { bearerAuth } from 'hono/bearer-auth'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import {
-  ProviderError,
-  SPEECH_FORMATS,
-  type Provider,
-} from './providers/provider.ts'
+import { ProviderError, SPEECH_FORMATS } from './providers/provider.ts'
+import { InvalidRequest, type Router } from './router.ts'
 
 export type AppOptions = {
-  /** By the name a request's `model` gives. */
-  providers: Record<string, Provider>
-  defaultProvider: string
+  router: Router
   /** What callers authenticate with, and who each one is, for the log. */
   tokens: Record<string, string>
   log?: (line: Record<string, unknown>) => void
@@ -42,9 +37,6 @@ const SpeechFields = z.object({
 
 const STATUS = { invalid: 400, 'rate-limited': 429, unavailable: 502 } as const
 
-/** A request this service itself refuses. */
-class InvalidRequest extends Error {}
-
 function parsed<T>(schema: z.ZodType<T>, value: unknown) {
   const result = schema.safeParse(value)
   if (!result.success) {
@@ -66,12 +58,7 @@ const fail = (
  * Audio to text and text to audio, in the shape of OpenAI's audio API.
  * Stateless: it keeps no audio, text or sessions, and logs neither.
  */
-export function createApp({
-  providers,
-  defaultProvider,
-  tokens,
-  log = () => {},
-}: AppOptions) {
+export function createApp({ router, tokens, log = () => {} }: AppOptions) {
   type Env = { Variables: { caller: string; work: Record<string, unknown> } }
   const app = new Hono<Env>()
 
@@ -103,19 +90,6 @@ export function createApp({
     },
   )
 
-  const choose = (model: string | undefined) => {
-    const name = !model || model === 'default' ? defaultProvider : model
-    const provider = Object.hasOwn(providers, name)
-      ? providers[name]
-      : undefined
-    if (!provider) {
-      throw new InvalidRequest(
-        `model: use default or ${Object.keys(providers).join(', ')}`,
-      )
-    }
-    return { name, provider }
-  }
-
   // Ends the provider's work when the caller goes away or it takes too long.
   const signalOf = (c: Context) =>
     AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(TIMEOUT_MS)])
@@ -131,7 +105,7 @@ export function createApp({
       const form = await c.req.formData().catch(() => {
         throw new InvalidRequest('body: send multipart form data')
       })
-      const { file, model, ...request } = parsed(TranscriptionFields, {
+      const { file, ...request } = parsed(TranscriptionFields, {
         file: form.get('file'),
         model: form.get('model') ?? undefined,
         language: form.get('language') ?? undefined,
@@ -139,13 +113,11 @@ export function createApp({
         // OpenRouter's spelling, either way: a part per term.
         keyterms: [...form.getAll('keyterms'), ...form.getAll('keyterms[]')],
       })
-      const { name, provider } = choose(model)
-      c.set('work', { provider: name, bytes: file.size })
-      const { text, duration } = await provider.transcribe(
+      const { text, duration, provider } = await router.transcribe(
         { audio: file, ...request },
         signalOf(c),
       )
-      c.set('work', { ...c.get('work'), seconds: duration })
+      c.set('work', { provider, bytes: file.size, seconds: duration })
       return c.json({ text })
     },
   )
@@ -157,18 +129,23 @@ export function createApp({
       onError: (c) => fail(c, 413, 'The text is too long.'),
     }),
     async (c) => {
-      const { input, model, response_format, ...rest } = parsed(
+      const { input, response_format, ...rest } = parsed(
         SpeechFields,
         await c.req.json().catch(() => undefined),
       )
-      const { name, provider } = choose(model)
-      c.set('work', { provider: name, characters: input.length })
-      const { audio, contentType } = await provider.speak(
+      const { audio, contentType, provider } = await router.speak(
         { text: input, format: response_format, ...rest },
         signalOf(c),
       )
+      c.set('work', { provider, characters: input.length })
       return c.body(audio, 200, { 'content-type': contentType })
     },
+  )
+
+  // Every provider's voices, asked for now. Those of a provider that's down
+  // are missing until it's back.
+  app.get('/v1/audio/voices', async (c) =>
+    c.json(await router.voices(signalOf(c))),
   )
 
   app.onError((error, c) => {
