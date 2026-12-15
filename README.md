@@ -59,7 +59,7 @@ The service can take secrets, such as `XAI_API_KEY`, from the prod environment o
 
 3. Run `pnpm service:install` again.
 
-The service then starts through `scripts/with-infisical.sh`, which logs in as the identity and runs lipservice under `infisical run`. Secrets are fetched once, at start, and kept on disk nowhere, so a changed secret needs `systemctl --user restart lipservice`. While Infisical is down, as after a power cut, the service fails to start and systemd tries again every 10 seconds until it's up. Delete the file and install again to go back to `.env` alone.
+The service then starts through `scripts/with-infisical.sh`, which logs in as the identity and runs lipservice under `infisical run`. Secrets are fetched once, at start, and the CLI keeps only an encrypted offline copy, readable by this user alone, so a changed secret needs `systemctl --user restart lipservice`. While Infisical is down, as after a power cut, the service fails to start and systemd tries again every 10 seconds until it's up. Delete the file and install again to go back to `.env` alone.
 
 ## Providers
 
