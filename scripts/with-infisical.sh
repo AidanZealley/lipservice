@@ -6,9 +6,7 @@
 # and Infisical's address.
 #
 # It fails if Infisical can't be reached, and systemd starts it again, so
-# lipservice waits for Infisical after a power cut. The CLI keeps an encrypted
-# offline copy of the secrets in ~/.infisical/secrets-backup, readable only by
-# this user.
+# lipservice waits for Infisical after a power cut. Nothing is cached on disk.
 set -eu
 
 # Logging in as the machine identity, never as a person, keeps
