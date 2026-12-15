@@ -43,6 +43,24 @@ It needs Node 24.19 or newer, which runs the TypeScript as it is. It listens on 
 
 To keep it running on Linux, `pnpm service:install` makes it a systemd user service: started now, restarted if it crashes, and started at login, or at boot with lingering on (`loginctl enable-linger`). Its logs are in `journalctl --user -u lipservice`. Run it again after moving the checkout or changing Node.
 
+### Secrets from Infisical
+
+The service can take secrets, such as `XAI_API_KEY`, from the prod environment of an [Infisical](https://infisical.com) project instead of `.env`. Each setting then lives in one place: secrets in Infisical, everything else in `.env`. Leave each secret out of `.env`; one left there is ignored.
+
+1. In Infisical, add a machine identity with Universal Auth and read access to the project, and make it a client secret.
+2. Put its details in `~/.config/lipservice/infisical.env`, readable by you alone (`chmod 600`):
+
+   ```sh
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=…
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=…
+   INFISICAL_PROJECT_ID=…
+   INFISICAL_DOMAIN=http://127.0.0.1:8085
+   ```
+
+3. Run `pnpm service:install` again.
+
+The service then starts through `scripts/with-infisical.sh`, which logs in as the identity and runs lipservice under `infisical run`. Secrets are fetched once, at start, and kept on disk nowhere, so a changed secret needs `systemctl --user restart lipservice`. While Infisical is down, as after a power cut, the service fails to start and systemd tries again every 10 seconds until it's up. Delete the file and install again to go back to `.env` alone.
+
 ## Providers
 
 `LIPSERVICE_PROVIDERS` names the ones to use, in the order they're tried:
